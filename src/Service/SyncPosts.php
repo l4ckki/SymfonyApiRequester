@@ -39,6 +39,7 @@ class SyncPosts
                 $post = $this->em->getRepository(Post::class)->findOneBy(['id' => $p['id']]) ?? new Post();
                 $post->setId($p['id']);
                 $post->setTitle($p['title'] ?? '');
+                $post->setDescription($p['description'] ?? '');
                 $post->setBody($detail['body'] ?? null);
                 $post->setCreatedAt(new \DateTimeImmutable($p['created_at'] ?? 'now'));
 
