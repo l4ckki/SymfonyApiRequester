@@ -23,7 +23,7 @@ COPY . /var/www/html
 
 RUN composer install --no-interaction --prefer-dist --optimize-autoloader
 
-RUN chown -R www-data:www-data /var/www/html
+RUN chown -R www-data:www-data /var/www/
 
 EXPOSE 9000
 

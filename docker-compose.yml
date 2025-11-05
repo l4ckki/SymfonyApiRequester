@@ -1,19 +1,33 @@
-version: latest
+version: '3.9'
 
 services:
-  postgres:
+  database:
     image: postgres:16-alpine
     restart: on-failure
     environment:
       POSTGRES_DB: test
-      POSTGRES_USER: sf_user
       POSTGRES_PASSWORD: random_password
-      PGDATA: /var/lib/postgresql/data
-    volumes:
-      - ./db-data:/var/lib/postgresql/data:rw
+      POSTGRES_USER: user
+    healthcheck:
+      test: ["CMD", "pg_isready", "-d", "test", "-U", "user"]
+      timeout: 5s
+      retries: 5
+      start_period: 60s
     ports:
       - "5432:5432"
-
+    volumes:
+      - database_data:/var/lib/postgresql/data:rw
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin
+    restart: always
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - database
   php:
     build:
       context: .
@@ -26,7 +40,7 @@ services:
     volumes:
       - .:/var/www/html
     depends_on:
-      - postgres
+      - database
   nginx:
     build:
       context: .
@@ -39,5 +53,7 @@ services:
     depends_on:
       - php
     ports:
-      - "8080:80"
-    
+      - "8080:80"  
+
+volumes:
+  database_data:
