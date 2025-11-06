@@ -54,6 +54,21 @@ services:
       - php
     ports:
       - "8080:80"  
-
+   
+  worker:
+    build:
+      context: .
+    image: sf-docker/php:dev
+    restart: always
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      - php
+      - database
+    command: >
+      bash -c "php bin/console messenger:consume async --time-limit=3600 --memory-limit=512M --limit=30 -vvv"
+    deploy:
+      replicas: 10
+      
 volumes:
   database_data:

@@ -10,7 +10,6 @@ use Doctrine\ORM\Mapping as ORM;
 class Post
 {
     #[ORM\Id]
-    #[ORM\GeneratedValue]
     #[ORM\Column(length: 200)]
     private ?string $id = null;
 
@@ -23,7 +22,7 @@ class Post
     #[ORM\Column(length: 200)]
     private ?string $body = null;
 
-    #[ORM\Column(type: Types::DATETIMETZ_MUTABLE)]
+    #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
     private ?\DateTimeImmutable $createdAt = null;
 
     public function getId(): ?string

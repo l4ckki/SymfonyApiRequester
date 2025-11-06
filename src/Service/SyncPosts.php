@@ -2,14 +2,22 @@
 
 namespace App\Service;
 
-use App\Entity\Post;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Message\PostMessage;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
+use Symfony\Contracts\HttpClient\Exception\ServerExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
+use Doctrine\ORM\EntityManagerInterface;
 
 class SyncPosts
 {
+    private int $parallelPages = 10;
+
     public function __construct(
-        private PostFetcher $apiClient,
+        private PostFetcher $fetcher,
+        private MessageBusInterface $bus,
         private EntityManagerInterface $em,
         private LoggerInterface $logger
     ) {}
@@ -17,40 +25,41 @@ class SyncPosts
     public function syncAllPosts(): void
     {
         $page = 1;
-        $requests = 0;
 
-        while ($page < 10) {
-            $posts = $this->apiClient->fetchPosts($page);
-
-            if (empty($posts['data'] ?? $posts)) break;
-            $postsList = $posts['data'] ?? $posts;
-
-            foreach ($postsList as $p) {
-                if ($requests >= 100) {
-                    sleep(60);
-                    $requests = 0;
-                }
-
-                $detail = $this->apiClient->fetchPostDetail($p['id']);
-                $requests++;
-
-                if (!$detail) continue;
-
-                $post = $this->em->getRepository(Post::class)->findOneBy(['id' => $p['id']]) ?? new Post();
-                $post->setId($p['id']);
-                $post->setTitle($p['title'] ?? '');
-                $post->setDescription($p['description'] ?? '');
-                $post->setBody($detail['body'] ?? null);
-                $post->setCreatedAt(new \DateTimeImmutable($p['created_at'] ?? 'now'));
-
-                $this->em->persist($post);
+        while (true) {
+            $responses = [];
+            for ($i = 0; $i < $this->parallelPages; $i++) {
+                $responses[$page + $i] = $this->fetcher->fetchPostsPage($page + $i);
             }
 
-            echo $post->getId();
-            $this->em->flush();
-            $page++;
-        }
+            $allEmpty = true;
 
-        $this->logger->info("Все посты синхронизированы");
+            foreach ($responses as $pageNum => $posts) {
+                if (empty($posts)) continue;
+
+                $allEmpty = false;
+
+                foreach ($posts as $p) {
+                    if (empty($p['id'])) continue;
+
+                    if ($this->em->getRepository(\App\Entity\Post::class)->find($p['id'])) {
+                        continue; // Уже есть в БД
+                    }
+
+                    $this->bus->dispatch(new PostMessage($p['id']));
+                }
+
+                $this->logger->info("Страница {$pageNum} обработана: " . count($posts) . " постов");
+            }
+
+            if ($allEmpty) {
+                $this->logger->info("API закончился — синхронизация завершена");
+                break;
+            }
+
+            $page += $this->parallelPages;
+            sleep(1);
+        }
     }
+
 }
